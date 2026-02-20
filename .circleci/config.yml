@@ -1,0 +1,41 @@
+version: 2.1
+
+jobs:
+  build-and-test:
+    docker:
+      - image: cimg/python:3.11
+      - image: cassandra:4.1
+        environment:
+          CASSANDRA_CLUSTER_NAME: test-cluster
+    steps:
+      - checkout
+      - run:
+          name: Install dependencies
+          command: |
+            python -m venv venv
+            . venv/bin/activate
+            pip install --upgrade pip
+            pip install -r requirements.txt
+            pip install cqlsh
+      - run:
+          name: Wait for Cassandra
+          command: |
+            . venv/bin/activate
+            for i in {1..30}; do
+              cqlsh localhost 9042 -e "DESCRIBE KEYSPACES" && break || sleep 5
+            done
+      - run:
+          name: Run Pytest
+          command: |
+            . venv/bin/activate
+            export CI=true
+            export CASSANDRA_HOST=localhost
+            export CASSANDRA_PORT=9042
+            export PYTHONPATH=.
+            pytest tests/test_basic.py
+
+workflows:
+  version: 2
+  build:
+    jobs:
+      - build-and-test
